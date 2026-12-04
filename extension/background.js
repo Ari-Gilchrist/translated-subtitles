@@ -16,6 +16,7 @@ const DEFAULTS = {
   autoCaptions: true,
   pauseOnHover: true,
   showTranslation: true,
+  highlightColor: '#b9a4ff',
   fontScale: 1,
   srcScale: null,
   trScale: null,

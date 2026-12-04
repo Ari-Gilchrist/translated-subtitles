@@ -2,7 +2,7 @@ const { LANGS, MODELS, GOOGLE_ACC, estimate, fmtCost, langCode } = self.DualSubs
 
 const DEFAULTS = {
   engine: 'google', apiKey: '', model: 'claude-haiku-5-5', targetLang: 'en', effort: 'low',
-  enabled: true, showTranslation: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
+  enabled: true, showTranslation: true, highlightColor: '#b9a4ff', autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
 };
 const EFFORTS = [
   ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['default', 'Model default'],
@@ -10,6 +10,7 @@ const EFFORTS = [
 
 const $ = (id) => document.getElementById(id);
 const SCALES = ['srcScale', 'trScale'];
+const showColor = () => { $('highlightPreview').style.color = $('highlightColor').value; };
 const showScale = (key) => { $(`${key}Val`).textContent = `${Math.round($(key).value * 100)}%`; };
 const stars = (n) => `${n}/5`;
 
@@ -85,6 +86,8 @@ function load() {
     $('autoCaptions').checked = s.autoCaptions;
     $('pauseOnHover').checked = s.pauseOnHover;
     $('showTranslation').checked = s.showTranslation;
+    $('highlightColor').value = s.highlightColor;
+    showColor();
     refreshEstimates();
     renderUsage(s.usage || {});
   });
@@ -123,6 +126,7 @@ function collect() {
     autoCaptions: $('autoCaptions').checked,
     pauseOnHover: $('pauseOnHover').checked,
     showTranslation: $('showTranslation').checked,
+    highlightColor: $('highlightColor').value,
   };
 }
 
@@ -139,6 +143,16 @@ $('save').addEventListener('click', () => save());
 $('enabled').addEventListener('change', () => save($('enabled').checked ? 'Turned on' : 'Turned off'));
 $('autoCaptions').addEventListener('change', () => save());
 $('pauseOnHover').addEventListener('change', () => save());
+$('highlightColor').addEventListener('input', () => {
+  showColor();
+  chrome.storage.local.set({ highlightColor: $('highlightColor').value }); // live preview on the video
+});
+$('resetColor').addEventListener('click', (e) => {
+  e.preventDefault();
+  $('highlightColor').value = DEFAULTS.highlightColor;
+  showColor();
+  chrome.storage.local.set({ highlightColor: DEFAULTS.highlightColor });
+});
 $('showTranslation').addEventListener('change', () => {
   refreshEstimates();
   save($('showTranslation').checked ? 'Translation on' : 'Translation off: original language only');

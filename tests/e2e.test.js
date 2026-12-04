@@ -227,6 +227,17 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'I have a court date later.');
   console.log('translation toggle ok');
 
+  // ---- 3c. Highlight colour setting
+  await setSettings({ highlightColor: '#ff8800' });
+  await until(page, () => {
+    const s = document.querySelector('.fsub-src span.fsub-said');
+    return s && getComputedStyle(s).color === 'rgb(255, 136, 0)';
+  });
+  await setSettings({ highlightColor: 'not-a-colour' });
+  await until(page, () => getComputedStyle(document.querySelector('.fsub-src span.fsub-said')).color === 'rgb(185, 164, 255)');
+  await setSettings({ highlightColor: '#b9a4ff' });
+  console.log('highlight colour ok');
+
   // ---- 4. Bad key: falls back to Google and says so
   await sw.evaluate(async () => {
     const all = await chrome.storage.local.get(null);

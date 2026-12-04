@@ -63,10 +63,17 @@
   </div>
 
   <label for="srcScale">Original text size <span class="hint" id="srcScaleVal"></span></label>
-  <input type="range" id="srcScale" min="0.5" max="2" step="0.05" style="width:100%">
+  <input type="range" id="srcScale" min="0.3" max="2" step="0.05" style="width:100%">
 
   <label for="trScale">Translated text size <span class="hint" id="trScaleVal"></span></label>
-  <input type="range" id="trScale" min="0.5" max="2" step="0.05" style="width:100%">
+  <input type="range" id="trScale" min="0.3" max="2" step="0.05" style="width:100%">
+
+  <label for="highlightColor">Highlight colour <span class="hint">for words already spoken</span></label>
+  <div style="display:flex; gap:8px; align-items:center">
+    <input type="color" id="highlightColor" style="width:48px; height:28px; padding:0; border:1px solid #8886; border-radius:6px; background:transparent; cursor:pointer">
+    <span id="highlightPreview" style="font-weight:600">Spoken <span style="font-weight:400; color:CanvasText">not yet</span></span>
+    <a href="#" id="resetColor" style="margin-left:auto; font-size:12px">default</a>
+  </div>
 
   <label class="check"><input type="checkbox" id="autoCaptions"> Turn on YouTube captions automatically</label>
   <label class="check"><input type="checkbox" id="pauseOnHover"> Pause while hovering over subtitles</label>

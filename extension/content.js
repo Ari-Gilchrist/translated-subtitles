@@ -8,7 +8,7 @@
   const CONCURRENCY = 2;   // parallel requests
 
   let settings = {
-    enabled: true, showTranslation: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
+    enabled: true, showTranslation: true, highlightColor: '#b9a4ff', autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
     engine: 'google', targetLang: 'en', model: 'claude-haiku-5-5', effort: 'low', apiKey: '',
   };
   let state = null;        // the caption track currently in use
@@ -41,13 +41,13 @@
   // ---------- settings ----------
   chrome.storage.local.get(Object.keys(settings), (s) => {
     settings = { ...settings, ...s };
-    applyScale();
+    applyStyle();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     const prev = { ...settings };
     for (const [k, v] of Object.entries(changes)) if (k in settings) settings[k] = v.newValue;
-    applyScale();
+    applyStyle();
     const retranslate = ['targetLang', 'model', 'engine', 'effort', 'apiKey'].some((k) => prev[k] !== settings[k]);
     if (state && retranslate) restartTranslation();
     else if (state && settings.showTranslation && !prev.showTranslation) pump(); // fetch what was skipped
@@ -225,13 +225,15 @@
     player.appendChild(root);
     player.appendChild(statusEl);
     ui = { root, src: srcEl, tr: trEl, tip: tipEl, status: statusEl, spans: [] };
-    applyScale();
+    applyStyle();
     shown = { idx: -2, trText: null, saidCount: -1 };
     return ui;
   }
 
-  function applyScale() {
+  function applyStyle() {
     if (!ui) return;
+    const color = /^#[0-9a-f]{6}$/i.test(settings.highlightColor || '') ? settings.highlightColor : '#b9a4ff';
+    ui.root.style.setProperty('--fsub-said', color);
     // srcScale/trScale replace the older single fontScale; fall back to it if unset.
     const base = settings.fontScale || 1;
     ui.root.style.setProperty('--fsub-src-scale', String(settings.srcScale || base));

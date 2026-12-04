@@ -4,6 +4,7 @@ html.fsub-active .ytp-caption-window-container { display: none !important; }
 .fsub-overlay {
   --fsub-src-scale: 1;
   --fsub-tr-scale: 1;
+  --fsub-said: #b9a4ff;
   position: absolute;
   left: 0;
   right: 0;
@@ -37,7 +38,7 @@ html.fsub-active .ytp-caption-window-container { display: none !important; }
   line-height: 1.35;
 }
 .fsub-src span { transition: color 0.08s linear; }
-.fsub-src span.fsub-said { color: #b9a4ff; }
+.fsub-src span.fsub-said { color: var(--fsub-said); }
 .fsub-src span { cursor: help; border-radius: 3px; }
 .fsub-src span.fsub-hover { background: rgba(255, 255, 255, 0.18); }
 
@@ -49,7 +50,7 @@ html.fsub-active .ytp-caption-window-container { display: none !important; }
   max-width: 22em;
   width: max-content;
   background: rgba(20, 20, 24, 0.96);
-  border: 1px solid rgba(185, 164, 255, 0.5);
+  border: 1px solid color-mix(in srgb, var(--fsub-said) 55%, transparent);
   border-radius: 6px;
   padding: 0.3em 0.6em;
   font-size: 0.7em;
