@@ -77,6 +77,28 @@ async function translateGoogle(lines, tl) {
   return out;
 }
 
+// Single-word lookup for hover: Google's dictionary data gives a main
+// translation plus alternatives by part of speech. Free, so hovering never costs tokens.
+async function translateWord(msg) {
+  const s = await getSettings();
+  const sl = (msg.sourceLang || 'auto').split('-')[0] === s.targetLang.split('-')[0] ? 'auto' : msg.sourceLang || 'auto';
+  const url = `${GOOGLE_URL}?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(s.targetLang)}`
+    + `&dt=t&dt=bd&q=${encodeURIComponent(msg.word)}`;
+  const data = await withRetries(async () => {
+    let res;
+    try { res = await fetch(url); } catch { throw retryable('Network error reaching Google Translate'); }
+    if (!res.ok) throw retryable(`Google Translate error ${res.status}`, res.status);
+    return res.json();
+  });
+  const main = (data[0] || []).map((seg) => (seg && seg[0]) || '').join('').trim();
+  const senses = (Array.isArray(data[1]) ? data[1] : [])
+    .filter((d) => Array.isArray(d) && Array.isArray(d[1]))
+    .map((d) => ({ pos: d[0] || '', terms: d[1].filter((t) => t && t.toLowerCase() !== main.toLowerCase()).slice(0, 3) }))
+    .filter((d) => d.terms.length)
+    .slice(0, 2);
+  return { main, senses };
+}
+
 // ---------------------------------------------------------------- Claude
 
 const TOOL = {
@@ -281,6 +303,7 @@ async function testKey() {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const handlers = {
     translate: () => translateBatch(msg),
+    translateWord: () => translateWord(msg),
     getCache: () => getCache(msg.cacheBase),
     clearCache: () => clearCache(),
     testKey: () => testKey(),

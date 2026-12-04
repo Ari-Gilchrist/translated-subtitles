@@ -208,13 +208,19 @@
     srcEl.className = 'fsub-src';
     const trEl = document.createElement('div');
     trEl.className = 'fsub-tr';
-    box.append(srcEl, trEl);
+    const tipEl = document.createElement('div');
+    tipEl.className = 'fsub-tip fsub-hidden';
+    box.append(srcEl, trEl, tipEl);
+    srcEl.addEventListener('mouseover', (e) => {
+      if (e.target.tagName === 'SPAN' && e.target.parentNode === srcEl) showWordTip(e.target);
+    });
+    srcEl.addEventListener('mouseleave', hideWordTip);
     root.appendChild(box);
     const statusEl = document.createElement('div');
     statusEl.className = 'fsub-status fsub-hidden';
     player.appendChild(root);
     player.appendChild(statusEl);
-    ui = { root, src: root.querySelector('.fsub-src'), tr: root.querySelector('.fsub-tr'), status: statusEl, spans: [] };
+    ui = { root, src: srcEl, tr: trEl, tip: tipEl, status: statusEl, spans: [] };
     applyScale();
     shown = { idx: -2, trText: null, saidCount: -1 };
     return ui;
@@ -243,8 +249,76 @@
     if (ui) ui.root.classList.toggle('fsub-hidden', !on);
   }
 
+  // ---------- hover word translation ----------
+  const wordCache = new Map(); // "src|target|word" -> Promise<{main, senses}>
+  let tipFor = null;
+
+  function cleanWord(text) {
+    return text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  }
+
+  function lookupWord(word) {
+    const key = `${state.lang}|${settings.targetLang}|${word.toLowerCase()}`;
+    if (!wordCache.has(key)) {
+      const p = send({ type: 'translateWord', word, sourceLang: state.lang }).then((res) => {
+        if (!res.ok) wordCache.delete(key); // let a later hover retry
+        return res;
+      });
+      wordCache.set(key, p);
+    }
+    return wordCache.get(key);
+  }
+
+  function fillTip(word, res) {
+    const tip = ui.tip;
+    tip.textContent = '';
+    const head = document.createElement('div');
+    head.className = 'fsub-tip-main';
+    if (!res) head.textContent = '…';
+    else if (!res.ok) head.textContent = 'No translation';
+    else head.textContent = res.result.main || word;
+    tip.appendChild(head);
+    if (res && res.ok) {
+      for (const s of res.result.senses) {
+        const line = document.createElement('div');
+        line.className = 'fsub-tip-alt';
+        line.textContent = s.pos ? `${s.pos}: ${s.terms.join(', ')}` : s.terms.join(', ');
+        tip.appendChild(line);
+      }
+    }
+  }
+
+  function positionTip(span) {
+    ui.tip.style.left = `${span.offsetLeft + span.offsetWidth / 2}px`;
+    ui.tip.style.top = `${span.offsetTop}px`;
+  }
+
+  async function showWordTip(span) {
+    if (!ui || !state) return;
+    const word = cleanWord(span.textContent);
+    if (!word) return hideWordTip();
+    tipFor = span;
+    span.classList.add('fsub-hover');
+    for (const s of ui.spans) if (s !== span) s.classList.remove('fsub-hover');
+    fillTip(word, null);
+    ui.tip.classList.remove('fsub-hidden');
+    positionTip(span);
+    const res = await lookupWord(word);
+    if (tipFor !== span) return;
+    fillTip(word, res);
+    positionTip(span);
+  }
+
+  function hideWordTip() {
+    tipFor = null;
+    if (!ui) return;
+    ui.tip.classList.add('fsub-hidden');
+    for (const s of ui.spans) s.classList.remove('fsub-hover');
+  }
+
   function renderSentence(idx) {
     const s = state.sentences[idx];
+    hideWordTip();
     ui.src.textContent = '';
     ui.spans = s.words.map((w, j) => {
       const span = document.createElement('span');

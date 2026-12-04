@@ -18,6 +18,7 @@ html.fsub-active .ytp-caption-window-container { display: none !important; }
 #movie_player.ytp-autohide .fsub-overlay { bottom: 5%; }
 
 .fsub-box {
+  position: relative;
   max-width: 82%;
   background: rgba(8, 8, 8, 0.75);
   border-radius: 8px;
@@ -37,6 +38,29 @@ html.fsub-active .ytp-caption-window-container { display: none !important; }
 }
 .fsub-src span { transition: color 0.08s linear; }
 .fsub-src span.fsub-said { color: #b9a4ff; }
+.fsub-src span { cursor: help; border-radius: 3px; }
+.fsub-src span.fsub-hover { background: rgba(255, 255, 255, 0.18); }
+
+/* Word translation shown when hovering a word in the original line */
+.fsub-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 0.5em));
+  min-width: 4em;
+  max-width: 22em;
+  width: max-content;
+  background: rgba(20, 20, 24, 0.96);
+  border: 1px solid rgba(185, 164, 255, 0.5);
+  border-radius: 6px;
+  padding: 0.3em 0.6em;
+  font-size: 0.7em;
+  line-height: 1.35;
+  text-align: center;
+  color: #fff;
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.fsub-tip-main { font-weight: 600; }
+.fsub-tip-alt { color: #c8c8c8; font-size: 0.85em; }
 
 .fsub-tr {
   color: #e8e8e8;

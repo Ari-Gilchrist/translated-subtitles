@@ -67,6 +67,13 @@ const PAGE = `<!doctype html><html><head><title>Demo - YouTube</title></head>
       usage: { input_tokens: 43120, output_tokens: 17890 },
     } });
   });
+  // Hover word lookups go to Google's dictionary endpoint.
+  const WORDS = { 'Schlüssel': ['key', 'noun', ['wrench', 'spanner', 'clef']] };
+  await ctx.route('https://translate.googleapis.com/**', (route) => {
+    const w = new URL(route.request().url()).searchParams.get('q');
+    const [main, pos, alts] = WORDS[w] || [w, '', []];
+    route.fulfill({ json: [[[main, w]], alts.length ? [[pos, [main, ...alts]]] : null, 'de'] });
+  });
   await ctx.route('https://www.youtube.com/**', (route) => {
     const url = route.request().url();
     if (url.includes('/api/timedtext')) return route.fulfill({ json: captions() });
@@ -89,6 +96,16 @@ const PAGE = `<!doctype html><html><head><title>Demo - YouTube</title></head>
   await page.waitForFunction(() => document.querySelector('.fsub-tr').textContent.includes('car'));
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(DOCS, 'overlay.png') });
+
+  // Hovering a word shows its translation.
+  await page.evaluate(() => { document.querySelector('video').currentTime = 1.9; });
+  await page.waitForFunction(() => document.querySelector('.fsub-tr').textContent.includes('key'));
+  const word = page.locator('.fsub-src span', { hasText: 'Schlüssel' });
+  await word.hover();
+  await page.waitForFunction(() => document.querySelector('.fsub-tip').textContent.startsWith('key'));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: path.join(DOCS, 'hover.png'), clip: { x: 120, y: 290, width: 720, height: 210 } });
+  await page.mouse.move(5, 5);
 
   // Animated GIF: step through time so word timing is exact in every frame.
   const frames = path.join(TMP, 'frames');
@@ -117,5 +134,5 @@ const PAGE = `<!doctype html><html><head><title>Demo - YouTube</title></head>
   await popup.screenshot({ path: path.join(DOCS, 'settings.png') });
 
   await ctx.close();
-  console.log('Wrote docs/overlay.png, docs/demo.gif, docs/settings.png');
+  console.log('Wrote docs/overlay.png, docs/hover.png, docs/demo.gif, docs/settings.png');
 })().catch((e) => { console.error(e); process.exit(1); });

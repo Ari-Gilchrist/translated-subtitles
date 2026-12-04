@@ -18,6 +18,7 @@ When you watch a YouTube video with the extension turned on:
 
 - **Google Translate engine (default):** the caption text is sent to `translate.googleapis.com` to be translated. Google's [privacy policy](https://policies.google.com/privacy) applies.
 - **Claude engine (optional):** the caption text, the video title, and your API key (as the request's authentication header) are sent to `api.anthropic.com`. Anthropic's [privacy policy](https://www.anthropic.com/legal/privacy) applies.
+- **Word lookups:** when you hover over a word, that single word is sent to `translate.googleapis.com`, whichever engine you chose for the subtitles.
 
 Nothing else is sent anywhere. The extension doesn't read your YouTube account, watch history or any other website.
 

@@ -55,8 +55,14 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   });
 
   const googleCalls = [];
+  const wordCalls = [];
   await ctx.route('https://translate.googleapis.com/**', (route) => {
     const u = new URL(route.request().url());
+    if (u.searchParams.getAll('dt').includes('bd')) {
+      const w = u.searchParams.get('q');
+      wordCalls.push(u);
+      return route.fulfill({ json: [[[w === 'Anwalt' ? 'lawyer' : `W: ${w}`, w]], w === 'Anwalt' ? [['noun', ['lawyer', 'attorney', 'counsel']]] : null, 'de'] });
+    }
     googleCalls.push(u);
     const lines = u.searchParams.get('q').split('\n');
     const out = lines.map((l) => (l.includes('Gericht') ? 'I still have a dish later.' : `G: ${l}`)).join('\n');
@@ -112,6 +118,26 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   assert.strictEqual(googleCalls.length, 1, 'one Google request for the batch; tlang track ignored');
   assert.strictEqual(googleCalls[0].searchParams.get('tl'), 'en');
   assert.strictEqual(claudeCalls.length, 0);
+
+  // Hovering a word in the original line shows its translation
+  await page.hover('.fsub-src span:nth-of-type(6)');
+  await until(page, () => ((document.querySelector('.fsub-tip') || {}).textContent || '').startsWith('lawyer'));
+  const tip = await page.evaluate(() => {
+    const t = document.querySelector('.fsub-tip');
+    return { text: t.innerText, hidden: t.classList.contains('fsub-hidden'), hovered: document.querySelector('.fsub-hover').textContent };
+  });
+  console.log('hover tip:', tip);
+  assert(!tip.hidden);
+  assert.strictEqual(tip.hovered, 'Anwalt');
+  assert(tip.text.includes('noun: attorney, counsel'), 'alternatives listed, main translation not repeated');
+  assert.strictEqual(wordCalls[0].searchParams.get('sl'), 'de');
+  await page.hover('.fsub-src span:nth-of-type(1)');
+  await page.mouse.move(5, 5);
+  await until(page, () => document.querySelector('.fsub-tip').classList.contains('fsub-hidden'));
+  await page.hover('.fsub-src span:nth-of-type(6)');
+  await until(page, () => document.querySelector('.fsub-tip').textContent.startsWith('lawyer'));
+  assert.strictEqual(wordCalls.filter((u) => u.searchParams.get('q') === 'Anwalt').length, 1, 'word lookup cached');
+  await page.mouse.move(5, 5);
 
   // ---- 2. Switch to Claude with a key: re-translates with context
   await setSettings({ engine: 'claude', apiKey: 'sk-ant-api03-test', model: 'claude-haiku-5-5', effort: 'low' });

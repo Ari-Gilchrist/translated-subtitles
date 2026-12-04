@@ -12,10 +12,13 @@ Original and translated subtitles on YouTube, with spoken words highlighted.
 ## Features
 
 - Highlights each word as it's spoken.
+- Hover over any word to see its translation, with alternative meanings.
 - Translates for free with Google Translate. For better results, use Claude with your own API key (≈ $0.20 per 10 hours of video).
 - Translates lines together with the ones around them, so a word like *Werkstatt* comes out as "garage" when the talk is about a car, not "workshop".
 - Sets the size of the original and translated text separately.
 - Translates into 34 languages, and saves translations so rewatching a video costs nothing.
+
+<img src="docs/hover.png" alt="Hovering a word shows its translation" width="560">
 
 ## Install
 
@@ -34,7 +37,7 @@ To use Claude, create an API key at [platform.claude.com](https://platform.claud
 
 ## Privacy
 
-Your settings and API key stay in your browser. Caption text goes only to the translation engine you choose. There are no analytics. See [PRIVACY.md](PRIVACY.md).
+Your settings and API key stay in your browser. Caption text goes only to the translation engine you choose, and words you hover over go to Google Translate. There are no analytics. See [PRIVACY.md](PRIVACY.md).
 
 ## Limitations
 
