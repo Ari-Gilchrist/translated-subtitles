@@ -79,7 +79,10 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
     }
     if (!body.tools) return route.fulfill({ json: { content: [{ type: 'text', text: 'OK' }], usage: { input_tokens: 10, output_tokens: 1 } } });
     const lines = JSON.parse(body.messages[0].content.match(/Lines to translate \(JSON\):\n(\[.*\])/)[1]);
-    const translations = lines.map((l) => ({ i: l.i, t: l.text.includes('Gericht') ? 'I have a court date later.' : `C: ${l.text}` }));
+    // First pass reproduces a real failure: the garbled line comes back "corrected" but still in German.
+    const retry = body.system.includes('untranslated or missing');
+    const translations = lines.map((l) => ({ i: l.i, t: l.text.includes('Gericht') ? 'I have a court date later.'
+      : retry ? 'Hey, why are you bringing my lawyer?' : 'Ey, warum bringst du meinen Anwalt mit?' }));
     route.fulfill({ json: {
       content: [{ type: 'tool_use', id: 't1', name: 'submit_translations', input: { translations } }],
       usage: { input_tokens: 500, output_tokens: 120 },
@@ -154,6 +157,14 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   assert(b.messages[0].content.includes('Video title: Mein Anwalt Sketch'));
   assert.strictEqual(claudeCalls[0].headers['anthropic-dangerous-direct-browser-access'], 'true');
   console.log('claude ok:', await text(page, '.fsub-tr'));
+
+  // A line returned untranslated is asked for again, and the fix is shown
+  await page.evaluate(() => { document.querySelector('video').currentTime = 2.0; });
+  await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'Hey, why are you bringing my lawyer?');
+  assert.strictEqual(claudeCalls.length, 2, 'one retry for the untranslated line');
+  assert(claudeCalls[1].body.messages[0].content.includes('Ey warum holst'));
+  assert(!claudeCalls[1].body.messages[0].content.includes('"text":"ich habe noch'), 'retry sends only the failed line');
+  console.log('untranslated line retried ok');
 
   // Playback advances the highlight on its own
   await page.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 4.1; v.play(); });

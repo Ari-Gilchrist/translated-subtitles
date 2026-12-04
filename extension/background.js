@@ -4,7 +4,7 @@ const { langName, langCode } = self.DualSubsShared;
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 const GOOGLE_URL = 'https://translate.googleapis.com/translate_a/single';
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3'; // v3: drops Claude lines that came back untranslated
 
 const DEFAULTS = {
   engine: 'google',
@@ -126,17 +126,19 @@ const TOOL = {
   },
 };
 
-function buildPrompt({ targetLang, sourceLang, title, before, lines, after }) {
+function buildPrompt({ targetLang, sourceLang, title, before, lines, after, retry }) {
   const system = [
     `You translate YouTube subtitles into ${targetLang} for a language learner watching the video.`,
     'Rules:',
     '- Translate each numbered line separately and keep its number. Never merge, split, skip or reorder lines.',
-    '- The captions are often auto-generated: expect missing punctuation and speech-recognition errors. Use the surrounding lines and the video title to work out what was actually said, and translate that.',
+    '- The captions are often auto-generated: expect missing punctuation and speech-recognition errors. Use the surrounding lines and the video title to work out what was actually said, then translate that.',
+    `- Every translation must be written in ${targetLang}. Never return the original-language text, not even a corrected version of it.`,
     '- Use context to pick the right sense of ambiguous words (e.g. German "Gericht" is "court" when the talk is about lawyers, "dish" when it is about food).',
     '- Render slang, idioms and colloquial speech with natural equivalents in the target language, not word-for-word.',
     '- Keep translations about as short as the originals so they can be read at speaking speed.',
     '- If a line is already in the target language, return it unchanged.',
     `- Return the result by calling the ${TOOL.name} tool exactly once with every line.`,
+    ...(retry ? [`These lines came back untranslated or missing last time. Translate each one into ${targetLang}.`] : []),
   ].join('\n');
 
   const parts = [];
@@ -145,6 +147,7 @@ function buildPrompt({ targetLang, sourceLang, title, before, lines, after }) {
   if (before.length) parts.push(`Earlier lines (context only, do not translate):\n${before.join('\n')}`);
   parts.push(`Lines to translate (JSON):\n${JSON.stringify(lines.map((l) => ({ i: l.i, text: l.text })))}`);
   if (after.length) parts.push(`Following lines (context only, do not translate):\n${after.join('\n')}`);
+  parts.push(`Write every "t" value in ${targetLang}.`);
   return { system, user: parts.join('\n\n') };
 }
 
@@ -210,9 +213,43 @@ async function callClaude(s, system, user, opts = {}) {
   return data;
 }
 
+// Claude occasionally skips a line, or "corrects" a garbled caption and forgets
+// to translate it. Spot both by comparing each translation with its source line.
+const langBase = (code) => String(code || '').toLowerCase().split(/[-_]/)[0];
+const wordsOf = (t) => t.toLowerCase().match(/[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu) || [];
+function looksUntranslated(src, tr) {
+  const a = new Set(wordsOf(src));
+  const b = new Set(wordsOf(tr));
+  if (a.size < 3 || !b.size) return false; // short lines and names often stay the same
+  let same = 0;
+  for (const w of b) if (a.has(w)) same++;
+  return same / b.size >= 0.6;
+}
+
 async function translateClaude(msg, s) {
-  const { system, user } = buildPrompt({ ...msg, targetLang: langName(s.targetLang) });
-  return parseClaude(await callClaude(s, system, user));
+  const targetLang = langName(s.targetLang);
+  const ask = async (lines, retry) => {
+    const { system, user } = buildPrompt({ ...msg, lines, targetLang, retry });
+    return parseClaude(await callClaude(s, system, user));
+  };
+  const checkLang = !!langBase(msg.sourceLang) && langBase(msg.sourceLang) !== langBase(s.targetLang);
+  const ok = (l, t) => t != null && !(checkLang && looksUntranslated(l.text, t));
+  const failed = (out, lines) => lines.filter((l) => !ok(l, out[l.i]));
+
+  const out = await ask(msg.lines, false);
+  let redo = failed(out, msg.lines);
+  if (!redo.length) return out;
+
+  // Ask Claude once more for just those lines, then fall back to Google.
+  try {
+    const again = await ask(redo, true);
+    for (const l of redo) if (ok(l, again[l.i])) out[l.i] = again[l.i];
+  } catch { /* use Google below */ }
+  redo = failed(out, redo);
+  if (redo.length) {
+    try { Object.assign(out, await withRetries(() => translateGoogle(redo, s.targetLang))); } catch { /* keep what we have */ }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- usage + cache
@@ -299,6 +336,13 @@ async function testKey() {
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   return `Key works with ${s.model}${text ? ` (reply: "${text.slice(0, 40)}")` : ''}`;
 }
+
+// Drop translations cached by older versions.
+chrome.runtime.onInstalled.addListener(async () => {
+  const all = await chrome.storage.local.get(null);
+  const old = Object.keys(all).filter((k) => k.startsWith('cache:') && !k.startsWith(`cache:${CACHE_VERSION}:`));
+  if (old.length) await chrome.storage.local.remove(old);
+});
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const handlers = {
