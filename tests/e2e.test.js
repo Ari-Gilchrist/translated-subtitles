@@ -215,6 +215,18 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   assert.strictEqual(claudeCalls.length, before, 'cache hit');
   console.log('cache ok');
 
+  // ---- 3b. Translation off: original line only, nothing sent
+  await setSettings({ showTranslation: false });
+  await until(page, () => getComputedStyle(document.querySelector('.fsub-tr')).display === 'none');
+  assert.strictEqual(await text(page, '.fsub-src'), 'ich habe noch ein Gericht nachher.');
+  const callsOff = claudeCalls.length;
+  await setSettings({ targetLang: 'fr' }); // would normally re-translate
+  await page.waitForTimeout(500);
+  assert.strictEqual(claudeCalls.length, callsOff, 'no requests while translation is off');
+  await setSettings({ targetLang: 'en', showTranslation: true });
+  await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'I have a court date later.');
+  console.log('translation toggle ok');
+
   // ---- 4. Bad key: falls back to Google and says so
   await sw.evaluate(async () => {
     const all = await chrome.storage.local.get(null);

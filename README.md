@@ -17,7 +17,7 @@ Original and translated subtitles on YouTube, with spoken words highlighted.
 - Hover over the subtitles to pause the video, and over any word to see its translation with alternative meanings. Move away and it plays on.
 - Translates for free with Google Translate. For better results, use Claude with your own API key (≈ $0.20 per 10 hours of video).
 - Translates lines together with the ones around them, so a word like *Werkstatt* comes out as "garage" when the talk is about a car, not "workshop".
-- Sets the size of the original and translated text separately.
+- Sets the size of the original and translated text separately, or turns the translation off to show only the original.
 - Translates into 34 languages, and saves translations so rewatching a video costs nothing.
 
 ## Install

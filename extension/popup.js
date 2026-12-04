@@ -2,7 +2,7 @@ const { LANGS, MODELS, GOOGLE_ACC, estimate, fmtCost, langCode } = self.DualSubs
 
 const DEFAULTS = {
   engine: 'google', apiKey: '', model: 'claude-haiku-5-5', targetLang: 'en', effort: 'low',
-  enabled: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
+  enabled: true, showTranslation: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
 };
 const EFFORTS = [
   ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['default', 'Model default'],
@@ -59,6 +59,8 @@ function refreshEstimates() {
   $('modelCustom').style.display = $('modelSelect').value === 'custom' ? 'block' : 'none';
   const claude = $('engine').value === 'claude';
   $('claudeBox').style.opacity = claude ? '1' : '0.55';
+  // The engine only matters for the translation line; word lookups on hover always use Google.
+  $('translationOpts').style.opacity = $('showTranslation').checked ? '1' : '0.45';
   $('googleSummary').textContent = claude
     ? 'Understands context and slang. If Claude fails (bad key, no credit), Google is used instead.'
     : `Free · accuracy ≈ ${stars(GOOGLE_ACC)}. Literal; often misses slang and context. Optional: add a Claude key below.`;
@@ -82,6 +84,7 @@ function load() {
     }
     $('autoCaptions').checked = s.autoCaptions;
     $('pauseOnHover').checked = s.pauseOnHover;
+    $('showTranslation').checked = s.showTranslation;
     refreshEstimates();
     renderUsage(s.usage || {});
   });
@@ -119,6 +122,7 @@ function collect() {
     trScale: parseFloat($('trScale').value) || 1,
     autoCaptions: $('autoCaptions').checked,
     pauseOnHover: $('pauseOnHover').checked,
+    showTranslation: $('showTranslation').checked,
   };
 }
 
@@ -135,6 +139,10 @@ $('save').addEventListener('click', () => save());
 $('enabled').addEventListener('change', () => save($('enabled').checked ? 'Turned on' : 'Turned off'));
 $('autoCaptions').addEventListener('change', () => save());
 $('pauseOnHover').addEventListener('change', () => save());
+$('showTranslation').addEventListener('change', () => {
+  refreshEstimates();
+  save($('showTranslation').checked ? 'Translation on' : 'Translation off: original language only');
+});
 for (const key of SCALES) {
   $(key).addEventListener('input', () => {
     showScale(key);

@@ -15,6 +15,7 @@ const DEFAULTS = {
   enabled: true,
   autoCaptions: true,
   pauseOnHover: true,
+  showTranslation: true,
   fontScale: 1,
   srcScale: null,
   trScale: null,

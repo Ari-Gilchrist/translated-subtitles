@@ -8,7 +8,7 @@
   const CONCURRENCY = 2;   // parallel requests
 
   let settings = {
-    enabled: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
+    enabled: true, showTranslation: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
     engine: 'google', targetLang: 'en', model: 'claude-haiku-5-5', effort: 'low', apiKey: '',
   };
   let state = null;        // the caption track currently in use
@@ -50,6 +50,7 @@
     applyScale();
     const retranslate = ['targetLang', 'model', 'engine', 'effort', 'apiKey'].some((k) => prev[k] !== settings[k]);
     if (state && retranslate) restartTranslation();
+    else if (state && settings.showTranslation && !prev.showTranslation) pump(); // fetch what was skipped
     if (prev.enabled !== settings.enabled && settings.enabled && !state) maybeTurnOnCaptions();
   });
 
@@ -131,7 +132,8 @@
   }
 
   function pump() {
-    if (!state || state.halted) return;
+    // With the translation line off, don't send anything (and don't spend Claude credit).
+    if (!state || state.halted || !settings.showTranslation) return;
     while (state.active < CONCURRENCY) {
       const b = nextBatch();
       if (!b) return;
@@ -393,7 +395,7 @@
     }
 
     const tr = state.translations.get(idx);
-    const trText = tr != null ? tr : (state.halted ? '' : '…');
+    const trText = !settings.showTranslation ? '' : tr != null ? tr : (state.halted ? '' : '…');
     if (trText !== shown.trText) {
       ui.tr.textContent = trText;
       ui.tr.classList.toggle('fsub-pending', tr == null);
