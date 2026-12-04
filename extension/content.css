@@ -1,0 +1,65 @@
+/* Hide YouTube's own captions while ours are showing */
+html.fsub-active .ytp-caption-window-container { display: none !important; }
+
+.fsub-overlay {
+  --fsub-src-scale: 1;
+  --fsub-tr-scale: 1;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 60;
+  container-type: inline-size;
+  transition: bottom 0.15s ease;
+}
+#movie_player.ytp-autohide .fsub-overlay { bottom: 5%; }
+
+.fsub-box {
+  max-width: 82%;
+  background: rgba(8, 8, 8, 0.75);
+  border-radius: 8px;
+  padding: 0.3em 0.75em 0.35em;
+  text-align: center;
+  font-family: "YouTube Noto", Roboto, "Arial Unicode Ms", Arial, Helvetica, sans-serif;
+  font-size: max(15px, 2.6cqw);
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+}
+
+.fsub-src {
+  color: #ffffff;
+  font-size: calc(var(--fsub-src-scale) * 1em);
+  line-height: 1.35;
+}
+.fsub-src span { transition: color 0.08s linear; }
+.fsub-src span.fsub-said { color: #b9a4ff; }
+
+.fsub-tr {
+  color: #e8e8e8;
+  font-size: calc(var(--fsub-tr-scale) * 0.8em);
+  line-height: 1.35;
+  margin-top: 0.15em;
+  opacity: 0.9;
+}
+.fsub-tr:empty { display: none; }
+.fsub-tr.fsub-pending { opacity: 0.45; }
+
+.fsub-status {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 61;
+  max-width: 60%;
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  font: 13px/1.4 Roboto, Arial, sans-serif;
+  padding: 6px 10px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.fsub-hidden { display: none !important; }

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dual Subtitles for YouTube</title>
+<style>
+  :root { color-scheme: light dark; --muted: #888; --accent: #7c5cff; --line: #8884; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px 16px 16px; width: 360px; }
+  select { text-overflow: ellipsis; }
+  h1 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; font: inherit; background: transparent; }
+  select option { background: Canvas; color: CanvasText; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 10px 0 4px; }
+  .check input { margin: 0; }
+  .switch { font-weight: 400; display: flex; gap: 6px; align-items: center; font-size: 12px; margin: 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 2px 10px 10px; margin: 10px 0 0; }
+  legend { font-weight: 600; padding: 0 4px; }
+  .summary { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .summary b { color: CanvasText; font-weight: 600; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #8886; background: transparent; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #msg { margin-top: 8px; min-height: 1.4em; font-size: 12px; }
+  #msg.err { color: #e5484d; } #msg.ok { color: #30a46c; }
+  .usage { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .usage table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .usage td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+  <h1>Dual Subtitles <label class="switch"><input type="checkbox" id="enabled"> On</label></h1>
+
+  <label for="targetLang">Translate into</label>
+  <select id="targetLang"></select>
+
+  <label for="engine">Translation engine</label>
+  <select id="engine">
+    <option value="google">Google Translate (free, no key needed)</option>
+    <option value="claude">Claude (needs your API key)</option>
+  </select>
+  <div class="summary" id="googleSummary"></div>
+
+  <fieldset id="claudeBox">
+    <legend>Claude</legend>
+    <label for="apiKey">API key <span class="hint">from platform.claude.com</span></label>
+    <input type="password" id="apiKey" placeholder="sk-ant-api03-…" autocomplete="off" spellcheck="false">
+
+    <label for="modelSelect">Model</label>
+    <select id="modelSelect"></select>
+    <input type="text" id="modelCustom" placeholder="Model ID, e.g. claude-sonnet-5" style="margin-top:6px; display:none" spellcheck="false">
+
+    <label for="effort">Effort <span class="hint">cost per 10 h of video · accuracy</span></label>
+    <select id="effort"></select>
+    <div class="summary" id="claudeSummary"></div>
+  </fieldset>
+
+  <label for="srcScale">Original text size <span class="hint" id="srcScaleVal"></span></label>
+  <input type="range" id="srcScale" min="0.5" max="2" step="0.05" style="width:100%">
+
+  <label for="trScale">Translated text size <span class="hint" id="trScaleVal"></span></label>
+  <input type="range" id="trScale" min="0.5" max="2" step="0.05" style="width:100%">
+
+  <label class="check"><input type="checkbox" id="autoCaptions"> Turn on YouTube captions automatically</label>
+
+  <div class="row">
+    <button class="primary" id="save">Save</button>
+    <button id="test">Test key</button>
+    <button id="clear">Clear cache</button>
+  </div>
+  <div id="msg"></div>
+
+  <div class="usage">
+    Claude usage so far <a href="#" id="resetUsage" style="float:right">reset</a>
+    <table id="usageTable"></table>
+  </div>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

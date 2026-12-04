@@ -1,0 +1,310 @@
+// Content script: receives caption tracks, asks the service worker for
+// translations, and draws the dual-subtitle overlay on the YouTube player.
+(() => {
+  'use strict';
+  const C = self.DualSubsCaptions;
+  const BATCH = 40;        // lines per Claude request
+  const CONTEXT = 6;       // context lines sent before and after each batch
+  const CONCURRENCY = 2;   // parallel requests
+
+  let settings = {
+    enabled: true, autoCaptions: true, fontScale: 1, srcScale: null, trScale: null,
+    engine: 'google', targetLang: 'en', model: 'claude-haiku-5-5', effort: 'low', apiKey: '',
+  };
+  let state = null;        // the caption track currently in use
+  let videoId = null;
+  let ui = null;
+  let shown = { idx: -2, trText: null, saidCount: -1 };
+
+  // ---------- helpers ----------
+  function getVideoId() {
+    if (location.pathname !== '/watch') return null;
+    return new URLSearchParams(location.search).get('v');
+  }
+  function send(msg) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(msg, (res) => {
+          if (chrome.runtime.lastError) resolve({ ok: false, error: chrome.runtime.lastError.message });
+          else resolve(res || { ok: false, error: 'No response' });
+        });
+      } catch (e) {
+        resolve({ ok: false, error: 'Extension was updated. Reload this page.' });
+      }
+    });
+  }
+  function videoTitle() {
+    const h = document.querySelector('h1.ytd-watch-metadata, #title h1');
+    return ((h && h.textContent) || document.title.replace(/ - YouTube$/, '')).trim();
+  }
+
+  // ---------- settings ----------
+  chrome.storage.local.get(Object.keys(settings), (s) => {
+    settings = { ...settings, ...s };
+    applyScale();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    const prev = { ...settings };
+    for (const [k, v] of Object.entries(changes)) if (k in settings) settings[k] = v.newValue;
+    applyScale();
+    const retranslate = ['targetLang', 'model', 'engine', 'effort', 'apiKey'].some((k) => prev[k] !== settings[k]);
+    if (state && retranslate) restartTranslation();
+    if (prev.enabled !== settings.enabled && settings.enabled && !state) maybeTurnOnCaptions();
+  });
+
+  // ---------- caption capture ----------
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'dualsubs-hook') return;
+    if (e.data.type === 'timedtext') handleTrack(e.data.url, e.data.body);
+  });
+  window.postMessage({ source: 'dualsubs-cs', type: 'replay' }, location.origin);
+
+  function handleTrack(url, body) {
+    let u;
+    try { u = new URL(url); } catch { return; }
+    const p = u.searchParams;
+    if (p.get('tlang')) return; // YouTube's own auto-translation, not the original
+    const vid = getVideoId();
+    if (!vid || p.get('v') !== vid) return;
+    const lang = p.get('lang') || '';
+    const kind = p.get('kind') || '';
+    const trackKey = [vid, lang, kind, p.get('name') || ''].join('|');
+    if (state && state.trackKey === trackKey) return;
+
+    let parsed;
+    try { parsed = C.parseCaptions(body); } catch (e) { return; }
+    if (!parsed.sentences.length) return;
+
+    state = {
+      trackKey, videoId: vid, lang, auto: kind === 'asr',
+      sentences: parsed.sentences, wordTimed: parsed.wordTimed,
+      translations: new Map(), batches: [], active: 0, halted: false, gen: 0,
+    };
+    shown = { idx: -2, trText: null, saidCount: -1 };
+    restartTranslation();
+  }
+
+  // ---------- translation ----------
+
+  async function restartTranslation() {
+    if (!state) return;
+    const gen = ++state.gen;
+    state.translations = new Map();
+    state.halted = false;
+    state.noticeShown = false;
+    state.failures = 0;
+    state.active = 0;
+    shown.trText = null;
+    const n = state.sentences.length;
+    state.batches = [];
+    for (let i = 0; i < n; i += BATCH) state.batches.push({ from: i, to: Math.min(i + BATCH, n), status: 'todo' });
+
+    const res = await send({ type: 'getCache', cacheBase: state.trackKey });
+    if (gen !== state.gen) return;
+    if (res.ok) for (const [k, v] of Object.entries(res.result)) state.translations.set(+k, v);
+    for (const b of state.batches) {
+      let complete = true;
+      for (let i = b.from; i < b.to; i++) if (!state.translations.has(i)) { complete = false; break; }
+      if (complete) b.status = 'done';
+    }
+    pump();
+  }
+
+  function currentIndex() {
+    const v = getVideo();
+    if (!v || !state) return 0;
+    const t = v.currentTime * 1000;
+    let idx = 0;
+    while (idx < state.sentences.length - 1 && state.sentences[idx + 1].start <= t) idx++;
+    return idx;
+  }
+
+  function nextBatch() {
+    const todo = state.batches.filter((b) => b.status === 'todo');
+    if (!todo.length) return null;
+    const cur = currentIndex();
+    // Prefer the batch being watched, then what comes next, then earlier parts.
+    return todo.find((b) => cur >= b.from && cur < b.to)
+      || todo.find((b) => b.from >= cur)
+      || todo[0];
+  }
+
+  function pump() {
+    if (!state || state.halted) return;
+    while (state.active < CONCURRENCY) {
+      const b = nextBatch();
+      if (!b) return;
+      runBatch(b);
+    }
+  }
+
+  async function runBatch(b) {
+    const s = state;
+    const gen = s.gen;
+    b.status = 'running';
+    s.active++;
+    const lines = s.sentences.slice(b.from, b.to).map((x) => ({ i: x.id, text: x.text }));
+    const before = s.sentences.slice(Math.max(0, b.from - CONTEXT), b.from).map((x) => x.text);
+    const after = s.sentences.slice(b.to, b.to + CONTEXT).map((x) => x.text);
+    const res = await send({
+      type: 'translate', cacheBase: s.trackKey, title: videoTitle(),
+      sourceLang: s.lang, lines, before, after,
+    });
+    if (s !== state || gen !== s.gen) return;
+    s.active--;
+    if (res.ok) {
+      for (const [k, v] of Object.entries(res.result.translations)) s.translations.set(+k, v);
+      b.status = 'done';
+      if (res.result.notice && !s.noticeShown) {
+        s.noticeShown = true;
+        showStatus(res.result.notice, 10000);
+      }
+    } else {
+      // Both engines failed (e.g. offline or rate-limited). Retry this batch later.
+      b.status = 'todo';
+      s.failures = (s.failures || 0) + 1;
+      showStatus(res.error, 8000);
+      if (s.failures >= 6) s.halted = true;
+      else { setTimeout(pump, 5000 * s.failures); return; }
+    }
+    pump();
+  }
+
+  // ---------- auto-enable captions ----------
+  let ccTimer = null;
+  function maybeTurnOnCaptions() {
+    clearTimeout(ccTimer);
+    let tries = 0;
+    const attempt = () => {
+      const vid = getVideoId();
+      if (!vid || !settings.enabled || !settings.autoCaptions) return;
+      if (state && state.videoId === vid) return;
+      const btn = document.querySelector('#movie_player .ytp-subtitles-button');
+      if (btn && btn.getAttribute('aria-pressed') === 'false' && btn.offsetParent !== null) {
+        btn.click();
+        return;
+      }
+      if (btn && btn.getAttribute('aria-pressed') === 'true') return;
+      if (++tries < 12) ccTimer = setTimeout(attempt, 1000);
+    };
+    ccTimer = setTimeout(attempt, 1500);
+  }
+
+  // ---------- overlay ----------
+  function getPlayer() { return document.querySelector('#movie_player'); }
+  function getVideo() { return document.querySelector('#movie_player video') || document.querySelector('video'); }
+
+  function ensureUI() {
+    const player = getPlayer();
+    if (!player) return null;
+    if (ui && ui.root.isConnected && ui.root.parentNode === player) return ui;
+    const root = document.createElement('div');
+    root.className = 'fsub-overlay fsub-hidden';
+    // Built with DOM calls: YouTube enforces Trusted Types, which blocks innerHTML.
+    const box = document.createElement('div');
+    box.className = 'fsub-box';
+    const srcEl = document.createElement('div');
+    srcEl.className = 'fsub-src';
+    const trEl = document.createElement('div');
+    trEl.className = 'fsub-tr';
+    box.append(srcEl, trEl);
+    root.appendChild(box);
+    const statusEl = document.createElement('div');
+    statusEl.className = 'fsub-status fsub-hidden';
+    player.appendChild(root);
+    player.appendChild(statusEl);
+    ui = { root, src: root.querySelector('.fsub-src'), tr: root.querySelector('.fsub-tr'), status: statusEl, spans: [] };
+    applyScale();
+    shown = { idx: -2, trText: null, saidCount: -1 };
+    return ui;
+  }
+
+  function applyScale() {
+    if (!ui) return;
+    // srcScale/trScale replace the older single fontScale; fall back to it if unset.
+    const base = settings.fontScale || 1;
+    ui.root.style.setProperty('--fsub-src-scale', String(settings.srcScale || base));
+    ui.root.style.setProperty('--fsub-tr-scale', String(settings.trScale || base));
+  }
+
+  let statusTimer = null;
+  function showStatus(text, ms = 6000) {
+    const u = ensureUI();
+    if (!u) return;
+    u.status.textContent = `Dual Subtitles: ${text}`;
+    u.status.classList.remove('fsub-hidden');
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => u.status.classList.add('fsub-hidden'), ms);
+  }
+
+  function setVisible(on) {
+    document.documentElement.classList.toggle('fsub-active', on);
+    if (ui) ui.root.classList.toggle('fsub-hidden', !on);
+  }
+
+  function renderSentence(idx) {
+    const s = state.sentences[idx];
+    ui.src.textContent = '';
+    ui.spans = s.words.map((w, j) => {
+      const span = document.createElement('span');
+      span.textContent = w.text;
+      ui.src.appendChild(span);
+      if (j < s.words.length - 1) ui.src.appendChild(document.createTextNode(' '));
+      return span;
+    });
+    shown.idx = idx;
+    shown.trText = null;
+    shown.saidCount = -1;
+  }
+
+  function tick() {
+    try { frame(); } catch (e) { /* keep the loop alive */ }
+    requestAnimationFrame(tick);
+  }
+
+  function frame() {
+    const vid = getVideoId();
+    if (vid !== videoId) {
+      videoId = vid;
+      if (!state || state.videoId !== vid) state = null;
+      shown = { idx: -2, trText: null, saidCount: -1 };
+      if (vid) maybeTurnOnCaptions();
+    }
+    const player = getPlayer();
+    const ccBtn = player && player.querySelector('.ytp-subtitles-button');
+    const ccOn = !ccBtn || ccBtn.getAttribute('aria-pressed') !== 'false';
+    const ad = player && player.classList.contains('ad-showing');
+    if (!settings.enabled || !state || !vid || state.videoId !== vid || !ccOn || ad) {
+      setVisible(false);
+      return;
+    }
+    if (!ensureUI()) return;
+    const video = getVideo();
+    if (!video) return;
+    const t = video.currentTime * 1000;
+    const idx = C.sentenceAt(state.sentences, t);
+    if (idx < 0) { setVisible(false); shown.idx = -1; return; }
+    setVisible(true);
+    if (idx !== shown.idx) renderSentence(idx);
+
+    // Colour the words that have already been spoken.
+    const words = state.sentences[idx].words;
+    let said = 0;
+    while (said < words.length && words[said].start <= t) said++;
+    if (said !== shown.saidCount) {
+      ui.spans.forEach((sp, j) => sp.classList.toggle('fsub-said', j < said));
+      shown.saidCount = said;
+    }
+
+    const tr = state.translations.get(idx);
+    const trText = tr != null ? tr : (state.halted ? '' : '…');
+    if (trText !== shown.trText) {
+      ui.tr.textContent = trText;
+      ui.tr.classList.toggle('fsub-pending', tr == null);
+      shown.trText = trText;
+    }
+  }
+
+  requestAnimationFrame(tick);
+})();
