@@ -1,6 +1,6 @@
 # Dual Subtitles for YouTube
 
-A Chrome extension for language learners. It shows YouTube captions in the original language, with each word lighting up as it's spoken, and a translation underneath.
+Original and translated subtitles on YouTube, with spoken words highlighted.
 
 ![Demo: words highlight as they are spoken, translation below](docs/demo.gif)
 
@@ -50,6 +50,10 @@ npm test                # unit + end-to-end tests (all network calls mocked)
 npm run screenshots     # regenerate docs/ images (needs ffmpeg)
 npm run package         # build dist/dual-subtitles-for-youtube.zip
 ```
+
+## Credits
+
+Built with help from Claude, Anthropic's AI model, using [Claude Code](https://claude.com/claude-code).
 
 ## License
 
