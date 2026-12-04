@@ -171,6 +171,23 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   await page.waitForTimeout(1200);
   const n = await page.evaluate(() => document.querySelectorAll('.fsub-src span.fsub-said').length);
   assert(n >= 3 && n <= 6, `highlight advanced (${n})`);
+
+  // Hovering the subtitles pauses; moving off resumes
+  await page.hover('.fsub-box');
+  await until(page, () => document.querySelector('video').paused);
+  const t1 = await page.evaluate(() => document.querySelector('video').currentTime);
+  await page.waitForTimeout(400);
+  assert.strictEqual(await page.evaluate(() => document.querySelector('video').currentTime), t1, 'stays paused while hovering');
+  await page.mouse.move(5, 5);
+  await until(page, () => !document.querySelector('video').paused);
+  console.log('hover pause ok');
+  // Not resumed if it was already paused before hovering
+  await page.evaluate(() => document.querySelector('video').pause());
+  await page.hover('.fsub-box');
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  assert(await page.evaluate(() => document.querySelector('video').paused), 'manual pause respected');
+  await page.evaluate(() => document.querySelector('video').play());
   await page.evaluate(() => document.querySelector('video').pause());
 
   // ---- 3. Reload: served from cache, no new Claude call

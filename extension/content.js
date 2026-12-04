@@ -215,6 +215,8 @@
       if (e.target.tagName === 'SPAN' && e.target.parentNode === srcEl) showWordTip(e.target);
     });
     srcEl.addEventListener('mouseleave', hideWordTip);
+    box.addEventListener('mouseenter', pauseForHover);
+    box.addEventListener('mouseleave', resumeAfterHover);
     root.appendChild(box);
     const statusEl = document.createElement('div');
     statusEl.className = 'fsub-status fsub-hidden';
@@ -247,6 +249,24 @@
   function setVisible(on) {
     document.documentElement.classList.toggle('fsub-active', on);
     if (ui) ui.root.classList.toggle('fsub-hidden', !on);
+  }
+
+  // ---------- pause while hovering the subtitles ----------
+  let hoverPaused = null; // the video we paused, so we only resume what we paused
+
+  function pauseForHover() {
+    const v = getVideo();
+    if (!v || v.paused) return;
+    v.pause();
+    hoverPaused = v;
+    // If the viewer starts playback themselves while hovering, leave it to them.
+    v.addEventListener('play', () => { hoverPaused = null; }, { once: true });
+  }
+
+  function resumeAfterHover() {
+    const v = hoverPaused;
+    hoverPaused = null;
+    if (v && v.isConnected && v.paused) v.play().catch(() => {});
   }
 
   // ---------- hover word translation ----------
