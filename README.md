@@ -9,6 +9,8 @@ Original and translated subtitles on YouTube, with spoken words highlighted.
   <img src="docs/settings.png" alt="Settings popup" width="230" align="top">
 </p>
 
+<img src="docs/hover.png" alt="Hovering a word shows its translation" width="560">
+
 ## Features
 
 - Highlights each word as it's spoken.
@@ -17,8 +19,6 @@ Original and translated subtitles on YouTube, with spoken words highlighted.
 - Translates lines together with the ones around them, so a word like *Werkstatt* comes out as "garage" when the talk is about a car, not "workshop".
 - Sets the size of the original and translated text separately.
 - Translates into 34 languages, and saves translations so rewatching a video costs nothing.
-
-<img src="docs/hover.png" alt="Hovering a word shows its translation" width="560">
 
 ## Install
 
