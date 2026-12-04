@@ -255,6 +255,19 @@
     if (ui) ui.root.classList.toggle('fsub-hidden', !on);
   }
 
+  // ---------- N shows / hides the translation line ----------
+  // Plain N only: YouTube uses Shift+N for "next video" and M for mute.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'n' && e.key !== 'N') return;
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    const el = e.target;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return; // typing
+    if (!settings.enabled || !state || state.videoId !== getVideoId()) return;
+    const on = !settings.showTranslation;
+    chrome.storage.local.set({ showTranslation: on });
+    showStatus(on ? 'Translation on' : 'Translation off (press N to show)', 1500);
+  }, true);
+
   // ---------- pause while hovering the subtitles ----------
   let hoverPaused = null; // the video we paused, so we only resume what we paused
 

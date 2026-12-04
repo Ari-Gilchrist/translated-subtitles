@@ -225,6 +225,15 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   assert.strictEqual(claudeCalls.length, callsOff, 'no requests while translation is off');
   await setSettings({ targetLang: 'en', showTranslation: true });
   await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'I have a court date later.');
+  // N key toggles it too (but not Shift+N, YouTube's "next video")
+  await page.keyboard.press('n');
+  await until(page, () => getComputedStyle(document.querySelector('.fsub-tr')).display === 'none');
+  assert.strictEqual(await sw.evaluate(() => chrome.storage.local.get('showTranslation').then((r) => r.showTranslation)), false);
+  await page.keyboard.press('Shift+N');
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.fsub-tr')).display), 'none', 'Shift+N ignored');
+  await page.keyboard.press('n');
+  await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'I have a court date later.');
   console.log('translation toggle ok');
 
   // ---- 3c. Highlight colour setting
