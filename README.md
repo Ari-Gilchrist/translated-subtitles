@@ -19,8 +19,8 @@ Original and translated subtitles on YouTube, with spoken words highlighted.
 
 ## Install
 
-1. Download the zip from [Releases](../../releases) and unzip it, or clone this repo.
-2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the `extension` folder.
+1. Clone this repo, or click **Code → Download ZIP** and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the `extension` folder inside the project (the one containing `manifest.json`), not the project folder itself.
 
 Works in Chrome, Edge, Brave and other Chromium browsers (version 111 or later).
 
