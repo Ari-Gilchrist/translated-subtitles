@@ -2,7 +2,7 @@ const { LANGS, MODELS, GOOGLE_ACC, estimate, fmtCost, langCode } = self.DualSubs
 
 const DEFAULTS = {
   engine: 'google', apiKey: '', model: 'claude-haiku-5-5', targetLang: 'en', effort: 'low',
-  enabled: true, autoCaptions: true, fontScale: 1, srcScale: null, trScale: null,
+  enabled: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
 };
 const EFFORTS = [
   ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['default', 'Model default'],
@@ -81,6 +81,7 @@ function load() {
       showScale(key);
     }
     $('autoCaptions').checked = s.autoCaptions;
+    $('pauseOnHover').checked = s.pauseOnHover;
     refreshEstimates();
     renderUsage(s.usage || {});
   });
@@ -117,6 +118,7 @@ function collect() {
     srcScale: parseFloat($('srcScale').value) || 1,
     trScale: parseFloat($('trScale').value) || 1,
     autoCaptions: $('autoCaptions').checked,
+    pauseOnHover: $('pauseOnHover').checked,
   };
 }
 
@@ -132,6 +134,7 @@ $('apiKey').addEventListener('input', refreshEstimates);
 $('save').addEventListener('click', () => save());
 $('enabled').addEventListener('change', () => save($('enabled').checked ? 'Turned on' : 'Turned off'));
 $('autoCaptions').addEventListener('change', () => save());
+$('pauseOnHover').addEventListener('change', () => save());
 for (const key of SCALES) {
   $(key).addEventListener('input', () => {
     showScale(key);

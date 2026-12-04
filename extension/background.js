@@ -4,7 +4,7 @@ const { langName, langCode } = self.DualSubsShared;
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 const GOOGLE_URL = 'https://translate.googleapis.com/translate_a/single';
-const CACHE_VERSION = 'v3'; // v3: drops Claude lines that came back untranslated
+const CACHE_VERSION = 'v5'; // v5: drops Claude lines that came back untranslated
 
 const DEFAULTS = {
   engine: 'google',
@@ -14,6 +14,7 @@ const DEFAULTS = {
   effort: 'low',
   enabled: true,
   autoCaptions: true,
+  pauseOnHover: true,
   fontScale: 1,
   srcScale: null,
   trScale: null,
@@ -114,7 +115,7 @@ const TOOL = {
           type: 'object',
           properties: {
             i: { type: 'integer', description: 'Line number from the input' },
-            t: { type: 'string', description: 'Translation of that line' },
+            t: { type: 'string', description: 'That line translated into the target language (never the original language)' },
           },
           required: ['i', 't'],
           additionalProperties: false,
@@ -215,15 +216,35 @@ async function callClaude(s, system, user, opts = {}) {
 
 // Claude occasionally skips a line, or "corrects" a garbled caption and forgets
 // to translate it. Spot both by comparing each translation with its source line.
-const langBase = (code) => String(code || '').toLowerCase().split(/[-_]/)[0];
+const langBase = (code) => {
+  const b = String(code || '').toLowerCase().split(/[-_]/)[0];
+  return b === 'iw' ? 'he' : b; // YouTube says iw for Hebrew, Chrome says he
+};
 const wordsOf = (t) => t.toLowerCase().match(/[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu) || [];
 function looksUntranslated(src, tr) {
   const a = new Set(wordsOf(src));
   const b = new Set(wordsOf(tr));
-  if (a.size < 3 || !b.size) return false; // short lines and names often stay the same
+  if (!b.size) return false;
+  // Copied word for word, at any length ("Letztes Angebot." -> "Letztes Angebot.").
+  // A name or "OK" that really is the same gets one extra lookup, then is kept.
+  if (wordsOf(src).join(' ') === wordsOf(tr).join(' ')) return true;
+  if (a.size < 3) return false; // too short to judge partial overlap
   let same = 0;
   for (const w of b) if (a.has(w)) same++;
   return same / b.size >= 0.6;
+}
+
+// Catches rewordings the word check misses ("Was heißt das?" -> "Was soll das heißen?").
+// Chrome's detector is shaky on short lines, so it only counts when it names the
+// caption language itself: a wrong guess like "Final offer." -> Luxembourgish is ignored.
+async function inSourceLanguage(text, sourceLang) {
+  try {
+    const r = await chrome.i18n.detectLanguage(text);
+    const top = r && r.languages && r.languages[0];
+    return !!top && langBase(top.language) === langBase(sourceLang);
+  } catch {
+    return false;
+  }
 }
 
 async function translateClaude(msg, s) {
@@ -233,19 +254,23 @@ async function translateClaude(msg, s) {
     return parseClaude(await callClaude(s, system, user));
   };
   const checkLang = !!langBase(msg.sourceLang) && langBase(msg.sourceLang) !== langBase(s.targetLang);
-  const ok = (l, t) => t != null && !(checkLang && looksUntranslated(l.text, t));
-  const failed = (out, lines) => lines.filter((l) => !ok(l, out[l.i]));
+  const ok = async (l, t) => t != null
+    && !(checkLang && (looksUntranslated(l.text, t) || await inSourceLanguage(t, msg.sourceLang)));
+  const failed = async (out, lines) => {
+    const good = await Promise.all(lines.map((l) => ok(l, out[l.i])));
+    return lines.filter((_, k) => !good[k]);
+  };
 
   const out = await ask(msg.lines, false);
-  let redo = failed(out, msg.lines);
+  let redo = await failed(out, msg.lines);
   if (!redo.length) return out;
 
   // Ask Claude once more for just those lines, then fall back to Google.
   try {
     const again = await ask(redo, true);
-    for (const l of redo) if (ok(l, again[l.i])) out[l.i] = again[l.i];
+    for (const l of redo) if (await ok(l, again[l.i])) out[l.i] = again[l.i];
   } catch { /* use Google below */ }
-  redo = failed(out, redo);
+  redo = await failed(out, redo);
   if (redo.length) {
     try { Object.assign(out, await withRetries(() => translateGoogle(redo, s.targetLang))); } catch { /* keep what we have */ }
   }

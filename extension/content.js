@@ -8,7 +8,7 @@
   const CONCURRENCY = 2;   // parallel requests
 
   let settings = {
-    enabled: true, autoCaptions: true, fontScale: 1, srcScale: null, trScale: null,
+    enabled: true, autoCaptions: true, pauseOnHover: true, fontScale: 1, srcScale: null, trScale: null,
     engine: 'google', targetLang: 'en', model: 'claude-haiku-5-5', effort: 'low', apiKey: '',
   };
   let state = null;        // the caption track currently in use
@@ -255,6 +255,7 @@
   let hoverPaused = null; // the video we paused, so we only resume what we paused
 
   function pauseForHover() {
+    if (!settings.pauseOnHover) return;
     const v = getVideo();
     if (!v || v.paused) return;
     v.pause();

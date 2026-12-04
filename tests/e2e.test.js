@@ -20,6 +20,7 @@ const json3 = {
     { tStartMs: 4200, dDurationMs: 4000, wWinId: 1, segs: [
       { utf8: 'ich' }, { utf8: ' habe', tOffsetMs: 300 }, { utf8: ' noch', tOffsetMs: 600 }, { utf8: ' ein', tOffsetMs: 900 },
       { utf8: ' Gericht', tOffsetMs: 1200 }, { utf8: ' nachher.', tOffsetMs: 1700 } ] },
+    { tStartMs: 9000, dDurationMs: 2000, wWinId: 1, segs: [{ utf8: 'Letztes' }, { utf8: ' Angebot.', tOffsetMs: 500 }] },
   ],
 };
 
@@ -81,8 +82,11 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
     const lines = JSON.parse(body.messages[0].content.match(/Lines to translate \(JSON\):\n(\[.*\])/)[1]);
     // First pass reproduces a real failure: the garbled line comes back "corrected" but still in German.
     const retry = body.system.includes('untranslated or missing');
+    // A short line comes back copied unchanged.
     const translations = lines.map((l) => ({ i: l.i, t: l.text.includes('Gericht') ? 'I have a court date later.'
-      : retry ? 'Hey, why are you bringing my lawyer?' : 'Ey, warum bringst du meinen Anwalt mit?' }));
+      : l.text.includes('Angebot') ? (retry ? 'Final offer.' : l.text)
+        // Reworded German sharing few words with the original: only language detection catches this.
+        : retry ? 'Hey, why are you bringing my lawyer?' : 'Wieso nimmst du denn deinen Rechtsanwalt mit?' }));
     route.fulfill({ json: {
       content: [{ type: 'tool_use', id: 't1', name: 'submit_translations', input: { translations } }],
       usage: { input_tokens: 500, output_tokens: 120 },
@@ -161,7 +165,10 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   // A line returned untranslated is asked for again, and the fix is shown
   await page.evaluate(() => { document.querySelector('video').currentTime = 2.0; });
   await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'Hey, why are you bringing my lawyer?');
-  assert.strictEqual(claudeCalls.length, 2, 'one retry for the untranslated line');
+  assert.strictEqual(claudeCalls.length, 2, 'one retry for the untranslated lines');
+  await page.evaluate(() => { document.querySelector('video').currentTime = 9.8; });
+  await until(page, () => (document.querySelector('.fsub-tr') || {}).textContent === 'Final offer.');
+  await page.evaluate(() => { document.querySelector('video').currentTime = 2.0; });
   assert(claudeCalls[1].body.messages[0].content.includes('Ey warum holst'));
   assert(!claudeCalls[1].body.messages[0].content.includes('"text":"ich habe noch'), 'retry sends only the failed line');
   console.log('untranslated line retried ok');
@@ -187,6 +194,14 @@ const text = (page, sel) => page.evaluate((s) => (document.querySelector(s) || {
   await page.mouse.move(5, 5);
   await page.waitForTimeout(300);
   assert(await page.evaluate(() => document.querySelector('video').paused), 'manual pause respected');
+  // Setting off: hovering doesn't pause
+  await setSettings({ pauseOnHover: false });
+  await page.evaluate(() => document.querySelector('video').play());
+  await page.hover('.fsub-box');
+  await page.waitForTimeout(300);
+  assert(!(await page.evaluate(() => document.querySelector('video').paused)), 'no pause when setting is off');
+  await page.mouse.move(5, 5);
+  await setSettings({ pauseOnHover: true });
   await page.evaluate(() => document.querySelector('video').play());
   await page.evaluate(() => document.querySelector('video').pause());
 
